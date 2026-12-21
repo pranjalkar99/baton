@@ -1,0 +1,32 @@
+modules:
+  jira:globalPage:
+    - key: baton-page
+      title: Baton
+      resource: main
+      render: native
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - 'read:jira-user'
+    - 'read:jira-work'
+    - 'write:jira-work'
+    - 'read:graph:user:atlassian'
+    - 'read:graph:team:atlassian'
+    - 'read:graph:goal:atlassian'
+    - 'read:graph:project:atlassian'
+    - 'read:graph:project:jira'
+    - 'read:graph:issue:jira'
+    - 'read:graph:issue-comment:jira'
+    - 'read:graph:page:confluence'
+    - 'read:graph:video:loom'
+    - 'read:graph:pull-request:external'
+    - 'read:page:confluence'
+    - 'write:page:confluence'
+    - 'read:space:confluence'
+    - 'search:confluence'
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/9ec6469d-daa8-4d04-bbe6-ad992d880ba8

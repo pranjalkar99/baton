@@ -1,0 +1,10 @@
+{
+  "name": "baton",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@forge/bridge": "^7.5.0",
+    "@forge/react": "^12.6.1",
+    "react": "^18.3.1"
+  }
+}
