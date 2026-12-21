@@ -199,7 +199,7 @@ test('listUsers pages past bot-filled pages and always includes the signed-in us
     const start = Number(/startAt=(\d+)/.exec(path)[1]);
     return { ok: true, json: async () => pages[start / 2] ?? [] };
   };
-  const list = await listUsers(jira, { me: { accountId: 'me1', name: 'Pranjal Kar' }, pageSize: 2 });
-  assert.deepEqual(list.map((u) => u.name), ['Pranjal Kar', 'Zoe']);
+  const list = await listUsers(jira, { me: { accountId: 'me1', name: 'Alex Morgan' }, pageSize: 2 });
+  assert.deepEqual(list.map((u) => u.name), ['Alex Morgan', 'Zoe']);
   assert.equal(calls.length, 2);
 });

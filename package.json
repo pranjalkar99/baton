@@ -1,6 +1,11 @@
 {
   "name": "baton",
   "version": "0.1.0",
+  "description": "Forge app for Jira and Confluence: find the knowledge only one person holds, ask them the right questions, and hand their work to the right colleagues.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
   "private": true,
   "dependencies": {
     "@forge/bridge": "^7.5.0",
