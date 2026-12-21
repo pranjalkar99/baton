@@ -124,7 +124,8 @@ function Interview({ person, questions, answers, setAnswer, saved, busy, save })
               <TextArea
                 id={`answer-${i}`}
                 placeholder="What should the next owner know?"
-                value={answers[q.id] ?? ''}
+                // Uncontrolled on purpose: echoing value back through the bridge drops keystrokes when typing fast.
+                defaultValue={answers[q.id] ?? ''}
                 onChange={(e) => setAnswer(q.id, e.target.value)}
                 minimumRows={2}
                 isReadOnly={Boolean(saved[q.id])}
