@@ -69,7 +69,7 @@ Pick the person who is leaving, and optionally their last day. Baton scans what 
 
 1. **Set up (20 s).** Open **Apps → Baton** in Jira. Choose a Jira project and a Confluence space, then click
    **Load demo scenario**. This creates six realistic issues: blocked, overdue, due soon, quiet, and one discussed only
-   by the leaver. It also creates eight example pages: runbooks, agreed rate limits, vendor and key-account notes, a
+   by the leaver, plus the vendor ticket the blocked issue waits on. It also creates eight example pages: runbooks, agreed rate limits, vendor and key-account notes, a
    release checklist and an open incident review. Loading the demo again reuses the existing pages.
 2. **Scan (30 s).** Choose **yourself** as the person leaving, set a last day and click **Scan what they know**.
    Baton reads Jira, the Teamwork Graph and Confluence as you.
@@ -108,6 +108,7 @@ src/logic/successors.js  successor ranking from involvement and workload
 src/logic/questions.js   interview questions from templates, at most two per template
 src/logic/urgent.js      the balanced "needs a handover conversation" list
 src/logic/actions.js     write actions: handover notes and reassignment
+src/logic/demo.js        "Load demo scenario": the labelled demo issues and their vendor blocker
 ```
 
 The logic in `src/logic` is plain JavaScript with no Forge imports. The tests run it against fake Jira, Confluence and
