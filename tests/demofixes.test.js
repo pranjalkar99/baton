@@ -114,7 +114,9 @@ test('jira items with nobody involved get assignable, least loaded successors (o
   assert.deepEqual(c.map((x) => x.accountId), ['ed', 'ben', 'cy']);
   assert.deepEqual(c[0].reasons, ['can take PAY work', '1 open issue']);
   assert.equal(c[0].score, 0);
-  assert.equal(r.successors['jira:PAY-2'][0].accountId, 'ed');
+  // the next issue in the same project goes to the next least loaded person, so work is spread
+  assert.equal(r.successors['jira:PAY-2'][0].accountId, 'ben');
+  assert.deepEqual(r.successors['jira:PAY-2'][0].reasons, ['can take PAY work', '2 open issues']);
   assert.deepEqual(r.successors['jira:OPS-9'][0].reasons, ['can take OPS work', '1 open issue']);
   assert.equal(jira.calls.filter((p) => p.includes('multiProjectSearch')).length, 2);
   assert.ok(jira.calls.some((p) => p.includes('projectKeys=PAY')));
@@ -151,11 +153,33 @@ test('pages and goals nobody else touched get the people suggested for most Jira
   };
   fillFromJiraSuccessors(items, successors, { ana: 3 });
   assert.deepEqual(successors['page:1'].map((x) => x.accountId), ['ana', 'ben']);
-  assert.deepEqual(successors['page:1'][0].reasons, ['suggested for 3 of their 3 Jira issues']);
+  assert.deepEqual(successors['page:1'][0].reasons, ['first choice for 2 of their 3 Jira issues']);
   assert.equal(successors['page:1'][0].load, 3);
   assert.deepEqual(successors['goal:g'].map((x) => x.accountId), ['ana', 'ben']);
   assert.deepEqual(successors['page:2'].map((x) => x.accountId), ['dee']); // real involvement wins
   const none = { 'page:1': [] };
   fillFromJiraSuccessors([{ id: 'page:1', source: 'confluence' }], none);
   assert.deepEqual(none['page:1'], []);
+});
+
+test('pages the graph has not indexed yet are added from Confluence search', async () => {
+  const jira = async (path) => (path.includes('/search/jql') ? { ok: true, status: 200, json: async () => ({ issues: [] }) } : { ok: true, status: 200, json: async () => ({ count: 0 }) });
+  const graph = async (q) => {
+    if (q.includes('pageContributors')) return { data: { confluencePageContributors: { edges: [{ node: { accountId: P, name: 'Priya' } }] } } };
+    return { data: { atlassianUserWorkQuery: { edges: [{ node: { __typename: 'ConfluencePage', id: 'ari:cloud:confluence:s:page/11', title: 'Old runbook', status: 'current', lastUpdatedAt: new Date(NOW).toISOString() } }], pageInfo: {} } } };
+  };
+  const confluence = async (path) => {
+    if (path.startsWith('/wiki/rest/api/search')) {
+      return { ok: true, status: 200, json: async () => ({ results: [
+        { content: { id: '11', title: 'Old runbook', status: 'current' }, lastModified: new Date(NOW).toISOString() },
+        { content: { id: '12', title: 'New checklist', status: 'current' }, lastModified: new Date(NOW).toISOString() },
+      ] }) };
+    }
+    if (path.includes('/versions')) return { ok: true, status: 200, json: async () => ({ results: [{ authorId: P }] }) };
+    throw new Error(path);
+  };
+  const r = await scanPerson({ jira, graph, confluence }, { accountId: P, name: 'Priya' }, { people: new Map([[P, 'Priya']]), now: NOW, pauseMs: 0 });
+  assert.equal(r.stats.pagesSeen, 2);
+  assert.deepEqual(r.items.filter((i) => i.source === 'confluence').map((i) => i.title).sort(), ['New checklist', 'Old runbook']);
+  assert.ok(r.notes.some((n) => /Added 1 recent page/.test(n)));
 });

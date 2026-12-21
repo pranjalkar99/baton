@@ -1,23 +1,25 @@
 // Builds one person's handover inventory from Jira and the Teamwork Graph.
 import { compareRisk, isPerson, scoreIssue, scorePage, scoreGoal } from './risk.js';
 import { loadPenalty, rankSuccessors, topCandidateIds } from './successors.js';
-import { generateQuestions } from './questions.js';
+import { confluencePageId, generateQuestions } from './questions.js';
 import { HANDOVER_MARKER } from './actions.js';
 import { pageEditorIds, searchContributedPages } from './confluence.js';
 import { countOpen, fetchContributors, fetchGraphWork, searchOpen, sleep } from './sources.js';
 
 const MAX_PAGES_CHECKED = 30; // contributor lookups are one call per page
 const ASSIGNABLE_LOOKUPS = 5; // workload lookups per project for the fallback successors
+const SPREAD_COST = 5; // open issues one suggested handover is treated as, when spreading suggestions
 
 /**
- * Pages and goals only the leaver touched have nobody to suggest from involvement. Suggest the people already proposed
+ * Pages and goals only the leaver touched have nobody to suggest from involvement. Suggest the people who are first choice
  * for most of their Jira work, so the takeover stays with a few people instead of being scattered.
  */
 export function fillFromJiraSuccessors(items, successors, loads = {}, limit = 2) {
   const tally = new Map();
   for (const item of items) {
     if (item.source !== 'jira') continue;
-    for (const c of successors[item.id] ?? []) tally.set(c.accountId, (tally.get(c.accountId) ?? 0) + 1);
+    const c = successors[item.id]?.[0];
+    if (c) tally.set(c.accountId, (tally.get(c.accountId) ?? 0) + 1);
   }
   if (!tally.size) return;
   const jiraCount = items.filter((i) => i.source === 'jira').length;
@@ -26,7 +28,7 @@ export function fillFromJiraSuccessors(items, successors, loads = {}, limit = 2)
     if (item.source === 'jira' || successors[item.id]?.length) continue;
     successors[item.id] = top.map(([accountId, n]) => ({
       accountId, score: 0, load: loads[accountId],
-      reasons: [`suggested for ${n} of their ${jiraCount} Jira ${jiraCount === 1 ? 'issue' : 'issues'}`],
+      reasons: [`first choice for ${n} of their ${jiraCount} Jira ${jiraCount === 1 ? 'issue' : 'issues'}`],
     }));
   }
 }
@@ -55,17 +57,23 @@ async function assignableSuccessors(jira, items, successors, { personId, loads, 
         if (loads[u.accountId] !== undefined) continue;
         try { loads[u.accountId] = await countOpen(jira, u.accountId); } catch { /* load unknown */ }
       }
-      const cands = pool
-        .map((u) => {
-          const load = loads[u.accountId];
-          return {
-            accountId: u.accountId, score: 0 - loadPenalty(load), load,
-            reasons: [`can take ${key} work`, ...(load == null ? [] : [`${load} open ${load === 1 ? 'issue' : 'issues'}`])],
-          };
-        })
-        .sort((a, b) => (a.load ?? Infinity) - (b.load ?? Infinity) || a.accountId.localeCompare(b.accountId))
-        .slice(0, limit);
-      if (cands.length) for (const item of projectItems) successors[item.id] = cands;
+      const cands = pool.map((u) => {
+        const load = loads[u.accountId];
+        return {
+          accountId: u.accountId, score: 0 - loadPenalty(load), load,
+          reasons: [`can take ${key} work`, ...(load == null ? [] : [`${load} open ${load === 1 ? 'issue' : 'issues'}`])],
+        };
+      });
+      // Riskiest item first; each suggestion counts as SPREAD_COST extra issues for that person, so a dozen issues are
+      // spread over the least loaded colleagues instead of all landing on one person.
+      const planned = new Map();
+      const effective = (c) => (c.load ?? 1000) + (planned.get(c.accountId) ?? 0) * SPREAD_COST;
+      for (const item of projectItems) {
+        const ranked = [...cands].sort((a, b) => effective(a) - effective(b) || a.accountId.localeCompare(b.accountId)).slice(0, limit);
+        if (!ranked.length) break;
+        successors[item.id] = ranked;
+        planned.set(ranked[0].accountId, (planned.get(ranked[0].accountId) ?? 0) + 1);
+      }
     } catch { /* no fallback for this project */ }
   }
 }
@@ -126,6 +134,15 @@ export async function scanPerson({ jira, graph, confluence }, person, { people, 
   if (work.level === 'basic' || work.level === 'minimal') notes.push('Page and goal owners were not available from the graph, so ownership is not scored.');
 
   let pages = work.nodes.filter((n) => n.kind === 'page');
+  if (pages.length && confluence) {
+    // The graph indexes new pages with a delay: add recent pages Confluence search already knows about.
+    try {
+      const seen = new Set(pages.map((p) => confluencePageId(`page:${p.id}`) ?? String(p.id)));
+      const fresh = (await searchContributedPages(confluence, person.accountId, MAX_PAGES_CHECKED)).filter((p) => !seen.has(String(p.id)));
+      pages.push(...fresh);
+      if (fresh.length) notes.push(`Added ${fresh.length} recent ${fresh.length === 1 ? 'page' : 'pages'} from Confluence search that the Teamwork Graph has not indexed yet.`);
+    } catch { /* the graph's pages are enough */ }
+  }
   if (!pages.length && confluence) {
     // The graph can lag behind new pages or reject our query; Confluence search still knows who contributed.
     onProgress('Reading pages from Confluence search…');
