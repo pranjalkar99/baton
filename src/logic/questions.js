@@ -2,6 +2,15 @@
 // Templates only, so it works without any AI. Each question says where its answer should be written back.
 const PRECEDENCE = ['blocked', 'sole-editor', 'goal-owner', 'project-risk', 'overdue', 'due-soon', 'alone', 'one-other-editor', 'editors-unknown', 'priority'];
 
+/**
+ * The numeric Confluence page id behind an item id (`page:<id>`). Graph ids can be ARIs
+ * (ari:cloud:confluence:<site>:page/123), REST ids are already numeric. Null when there is none.
+ */
+export function confluencePageId(itemId) {
+  const m = /^(?:.*[/:])?(\d+)$/.exec(String(itemId ?? '').replace(/^page:/, ''));
+  return m ? m[1] : null;
+}
+
 const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
 function build(item, code, reason) {
@@ -48,6 +57,7 @@ export function generateQuestions(items, { limit = 8, perType = 2 } = {}) {
     used.set(code, (used.get(code) ?? 0) + 1);
     questions.push({
       id: `q:${item.id}`, itemId: item.id, code, issueKey: item.key, url: item.url,
+      pageId: item.source === 'confluence' ? confluencePageId(item.id) ?? undefined : undefined,
       ...build(item, code, reasons.get(code)),
     });
   }

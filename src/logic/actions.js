@@ -39,6 +39,18 @@ export function handoverNoteBody({ question, answer, personName }) {
   };
 }
 
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Confluence storage-format equivalent of handoverNoteBody, for a footer comment on a page. All user text is escaped. */
+export function handoverNoteStorage({ question, answer, personName }) {
+  const lines = String(answer).trim().split(/\n+/).filter(Boolean).map(escapeHtml);
+  return [
+    `<p><strong>${escapeHtml(`${HANDOVER_MARKER}${personName ? ` from ${personName}` : ''}`)}</strong></p>`,
+    `<p><strong>Q: </strong>${escapeHtml(question)}</p>`,
+    ...lines.map((l, i) => (i === 0 ? `<p><strong>A: </strong>${l}</p>` : `<p>${l}</p>`)),
+  ].join('');
+}
+
 /** Posts an interview answer as a comment on the issue it is about. */
 export async function addHandoverNote(jira, issueKey, { question, answer, personName }) {
   if (!String(answer ?? '').trim()) throw new Error('Write an answer first');

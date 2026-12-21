@@ -24,6 +24,7 @@ permissions:
     - 'read:graph:pull-request:external'
     - 'read:page:confluence'
     - 'write:page:confluence'
+    - 'write:comment:confluence'
     - 'read:space:confluence'
     - 'search:confluence'
 app:

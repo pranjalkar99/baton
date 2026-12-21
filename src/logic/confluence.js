@@ -1,6 +1,7 @@
 // Confluence REST, used in two places: a fallback page source when the Teamwork Graph returns no pages, and the
 // demo scenario's example pages. `confluence` is requestConfluence from @forge/bridge (runs as the signed-in user).
 import { assertId } from './sources.js';
+import { handoverNoteStorage } from './actions.js';
 
 async function cjson(confluence, path, init) {
   const res = await confluence(path, init);
@@ -102,4 +103,13 @@ export async function seedDemoPages(confluence, { spaceId, onProgress = () => {}
     }
   }
   return { created, warnings };
+}
+
+/** Posts an interview answer as a footer comment on the page it is about, in the same layout as Jira handover notes. */
+export async function addPageNote(confluence, pageId, { question, answer, personName }) {
+  if (!String(answer ?? '').trim()) throw new Error('Write an answer first');
+  if (!/^\d+$/.test(String(pageId ?? ''))) throw new Error('Unexpected page id');
+  return cjson(confluence, '/wiki/api/v2/footer-comments', post({
+    pageId: String(pageId), body: { representation: 'storage', value: handoverNoteStorage({ question, answer, personName }) },
+  }));
 }

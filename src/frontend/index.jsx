@@ -9,7 +9,8 @@ import { scanPerson } from '../logic/scan.js';
 import { plural, daysAhead } from '../logic/risk.js';
 import { addHandoverNote, handOver } from '../logic/actions.js';
 import { listProjects, seedDemo, DEMO_LABEL } from '../logic/demo.js';
-import { DEMO_PAGES, listSpaces, seedDemoPages } from '../logic/confluence.js';
+import { addPageNote, DEMO_PAGES, listSpaces, seedDemoPages } from '../logic/confluence.js';
+import { pickUrgent } from '../logic/urgent.js';
 
 const cardStyle = xcss({ borderRadius: 'border.radius' });
 const pickerStyle = xcss({ minWidth: '240px' });
@@ -109,7 +110,7 @@ function Interview({ person, questions, answers, setAnswer, saved, busy, save })
   if (!questions.length) return <Text>No risky items, so no questions.</Text>;
   return (
     <Stack space="space.300">
-      <Text>{`Questions for ${person.name}, based on what Baton found. Answers on Jira items are saved as a comment on that issue, so the next owner finds them where they work.`}</Text>
+      <Text>{`Questions for ${person.name}, based on what Baton found. Answers on Jira issues and Confluence pages are saved as a comment there, so the next owner finds them where they work.`}</Text>
       {questions.map((q, i) => (
         <Stack key={q.id} space="space.100">
           <Inline space="space.100" alignBlock="center">
@@ -131,7 +132,7 @@ function Interview({ person, questions, answers, setAnswer, saved, busy, save })
               {!saved[q.id] ? (
                 <Inline>
                   <LoadingButton isLoading={busy[q.id]} isDisabled={!answers[q.id]?.trim()} onClick={() => save(q)}>
-                    {q.issueKey ? `Save as comment on ${q.issueKey}` : 'Save answer'}
+                    {q.issueKey ? `Save as comment on ${q.issueKey}` : q.pageId ? 'Save as comment on the page' : 'Save answer'}
                   </LoadingButton>
                 </Inline>
               ) : null}
@@ -160,7 +161,9 @@ function Inventory({ person, leaveDate, result, nameOf, onBack }) {
     try { await fn(); } catch (e) { setActionError(e.message); } finally { setBusy((b) => ({ ...b, [id]: false })); }
   };
   const save = (q) => withBusy(q.id, async () => {
-    if (q.issueKey) await addHandoverNote(requestJira, q.issueKey, { question: q.text, answer: answers[q.id], personName: person.name });
+    const note = { question: q.text, answer: answers[q.id], personName: person.name };
+    if (q.issueKey) await addHandoverNote(requestJira, q.issueKey, note);
+    else if (q.pageId) await addPageNote(requestConfluence, q.pageId, note);
     setSaved((s) => ({ ...s, [q.id]: true }));
   });
   const give = (item, toAccountId) => withBusy(item.id, async () => {
@@ -170,10 +173,9 @@ function Inventory({ person, leaveDate, result, nameOf, onBack }) {
   const handover = { handed, busy, choice, give, choose: (id, v) => setChoice((c) => ({ ...c, [id]: v })) };
 
   const bySource = (s) => items.filter((i) => i.source === s);
-  // High-risk items first. When there are few, top up with the riskiest medium items, so the list is never empty
-  // while something still deserves a conversation. The lozenge in each row shows the real level.
+  // Riskiest items, at most 4 per source before topping up, so goals cannot crowd out Jira and pages.
   const high = items.filter((i) => i.risk.level === 'high');
-  const urgent = (high.length >= 5 ? high : [...high, ...items.filter((i) => i.risk.level === 'medium').slice(0, 5 - high.length)]).slice(0, 10);
+  const urgent = pickUrgent(items);
   const sources = {
     rich: 'Jira work is read from Jira. Pages and goals come from the Teamwork Graph.',
     basic: 'Jira work is read from Jira. Pages and goals come from the Teamwork Graph (limited fields).',

@@ -1,12 +1,52 @@
 // Builds one person's handover inventory from Jira and the Teamwork Graph.
 import { compareRisk, isPerson, scoreIssue, scorePage, scoreGoal } from './risk.js';
-import { rankSuccessors, topCandidateIds } from './successors.js';
+import { loadPenalty, rankSuccessors, topCandidateIds } from './successors.js';
 import { generateQuestions } from './questions.js';
 import { HANDOVER_MARKER } from './actions.js';
 import { pageEditorIds, searchContributedPages } from './confluence.js';
 import { countOpen, fetchContributors, fetchGraphWork, searchOpen, sleep } from './sources.js';
 
 const MAX_PAGES_CHECKED = 30; // contributor lookups are one call per page
+const ASSIGNABLE_LOOKUPS = 5; // workload lookups per project for the fallback successors
+
+/**
+ * Jira items nobody else touched get no successor from involvement. Fall back to people who can be assigned work in
+ * that project, least loaded first. One assignable-users call per project key; loads are cached in `loads`.
+ * Best effort: any failure leaves the item without candidates rather than breaking the scan.
+ */
+async function assignableSuccessors(jira, items, successors, { personId, loads, people, limit = 3 }) {
+  const byProject = new Map();
+  for (const item of items) {
+    if (item.source !== 'jira' || successors[item.id]?.length) continue;
+    const key = String(item.key ?? '').split('-')[0];
+    if (!/^[A-Z][A-Z0-9_]*$/.test(key)) continue;
+    byProject.set(key, [...(byProject.get(key) ?? []), item]);
+  }
+  for (const [key, projectItems] of byProject) {
+    try {
+      const res = await jira(`/rest/api/3/user/assignable/multiProjectSearch?projectKeys=${encodeURIComponent(key)}&maxResults=50`);
+      if (!res.ok) continue;
+      const users = ((await res.json()) ?? []).filter((u) => isPerson(u) && u.accountId !== personId);
+      for (const u of users) if (u.displayName && !people.has(u.accountId)) people.set(u.accountId, u.displayName);
+      const pool = users.slice(0, ASSIGNABLE_LOOKUPS);
+      for (const u of pool) {
+        if (loads[u.accountId] !== undefined) continue;
+        try { loads[u.accountId] = await countOpen(jira, u.accountId); } catch { /* load unknown */ }
+      }
+      const cands = pool
+        .map((u) => {
+          const load = loads[u.accountId];
+          return {
+            accountId: u.accountId, score: 0 - loadPenalty(load), load,
+            reasons: [`can take ${key} work`, ...(load == null ? [] : [`${load} open ${load === 1 ? 'issue' : 'issues'}`])],
+          };
+        })
+        .sort((a, b) => (a.load ?? Infinity) - (b.load ?? Infinity) || a.accountId.localeCompare(b.accountId))
+        .slice(0, limit);
+      if (cands.length) for (const item of projectItems) successors[item.id] = cands;
+    } catch { /* no fallback for this project */ }
+  }
+}
 
 function issueItem(issue, personId, now, origin, people) {
   const f = issue.fields ?? {};
@@ -124,6 +164,7 @@ export async function scanPerson({ jira, graph, confluence }, person, { people, 
     try { loads[id] = await countOpen(jira, id); } catch { /* load unknown */ }
   }
   const successors = rankSuccessors(items, { personId: person.accountId, loads, eligible: (id) => people.has(id) });
+  await assignableSuccessors(jira, items, successors, { personId: person.accountId, loads, people });
   const questions = generateQuestions(items);
   return { items, loads, successors, questions, stats, notes };
 }
