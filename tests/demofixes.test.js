@@ -183,3 +183,18 @@ test('pages the graph has not indexed yet are added from Confluence search', asy
   assert.deepEqual(r.items.filter((i) => i.source === 'confluence').map((i) => i.title).sort(), ['New checklist', 'Old runbook']);
   assert.ok(r.notes.some((n) => /Added 1 recent page/.test(n)));
 });
+
+test('graph pages with no contributors fall back to the page version history', async () => {
+  const jira = async (path) => ({ ok: true, status: 200, json: async () => (path.includes('/search/jql') ? { issues: [] } : { count: 0 }) });
+  const graph = async (q) => {
+    if (q.includes('pageContributors')) return { data: { confluencePageContributors: { edges: [] } } };
+    return { data: { atlassianUserWorkQuery: { edges: [{ node: { __typename: 'ConfluencePage', id: 'ari:cloud:confluence:s:page/77', title: 'Runbook', status: 'current', lastUpdatedAt: new Date(NOW).toISOString() } }], pageInfo: {} } } };
+  };
+  const confluence = async (path) => {
+    if (path.startsWith('/wiki/rest/api/search')) return { ok: true, status: 200, json: async () => ({ results: [] }) };
+    if (path.includes('/pages/77/versions')) return { ok: true, status: 200, json: async () => ({ results: [{ authorId: P }, { authorId: P }] }) };
+    throw new Error(path);
+  };
+  const r = await scanPerson({ jira, graph, confluence }, { accountId: P, name: 'Priya' }, { people: new Map([[P, 'Priya']]), now: NOW, pauseMs: 0 });
+  assert.equal(r.stats.soleEditorPages, 1);
+});

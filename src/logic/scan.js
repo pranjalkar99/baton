@@ -173,6 +173,12 @@ export async function scanPerson({ jira, graph, confluence }, person, { people, 
       contributors = editorIds?.map((accountId) => ({ accountId })) ?? null;
     } else {
       try { contributors = await fetchContributors(graph, page.id); } catch { /* unknown stays unknown */ }
+      // The graph can lag on contributors of new pages; the page's version history in Confluence knows them.
+      const numericId = confluencePageId(`page:${page.id}`);
+      if (!contributors?.length && confluence && numericId) {
+        const editorIds = await pageEditorIds(confluence, numericId);
+        if (editorIds) contributors = editorIds.map((accountId) => ({ accountId }));
+      }
     }
     // Bots edit pages too (the demo site's field-demo-bot does): they are not colleagues who could take over.
     contributors = contributors?.filter((c) => !c.name || isPerson({ accountId: c.accountId, displayName: c.name })) ?? null;
