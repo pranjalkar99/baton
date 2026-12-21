@@ -11,7 +11,33 @@ moves understanding.
 
 Built for Atlassian Codegeist 2026. MIT licensed.
 
+[![Watch the Baton demo video on YouTube](docs/images/01-cover.jpg)](https://youtu.be/XIsrPn9zBrc)
+
+*Watch the 2.5 minute demo on YouTube.*
+
 ![Baton overview: handover readiness and the knowledge footprint](docs/overview.jpg)
+
+## Why Baton
+
+When someone leaves, the team is under pressure: tickets need new owners, deadlines do not move and the business keeps
+waiting. The new owner then starts from zero. They read old tickets, dig through pages and chase the person who left for
+a knowledge-transfer session. One meeting cannot carry everything a person knows, and the same gap appears when someone
+goes on long leave or takes time off, not only when they depart.
+
+<table>
+  <tr>
+    <td><img src="docs/images/03-pressure.jpg" alt="When someone leaves, the team is under pressure"></td>
+    <td><img src="docs/images/04-new-owner.jpg" alt="The new owner starts from zero"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/05-kt-not-enough.jpg" alt="One KT meeting cannot carry everything they know"></td>
+    <td><img src="docs/images/06-gap.jpg" alt="Leaver tools move ownership, nobody captures understanding"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/07-solution.jpg" alt="Baton: scan, ask, hand over"></td>
+    <td><img src="docs/images/08-how-it-works.jpg" alt="How Baton works, from scattered work to a clear handover"></td>
+  </tr>
+</table>
 
 ## What it does
 
@@ -53,6 +79,17 @@ Pick the person who is leaving, and optionally their last day. Baton scans what 
 5. **Capture knowledge (40 s).** Open the **Interview** tab, answer the runbook question and click
    **Save as comment on the page**. Open the page: the handover note is there for the next owner. Readiness goes up.
 
+<table>
+  <tr>
+    <td><img src="docs/images/10-live-results.jpg" alt="Baton running live in Jira after a scan"></td>
+    <td><img src="docs/images/11-live-interview.jpg" alt="An answered handover interview question"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/12-live-handover-note.jpg" alt="The handover note on the Jira issue after reassignment"></td>
+    <td><img src="docs/images/13-live-readiness.jpg" alt="Handover readiness after one answer and one hand over"></td>
+  </tr>
+</table>
+
 To clean up, find the demo issues with the JQL `labels = baton-demo`. The demo pages are in the space you picked.
 
 ## Architecture
@@ -84,6 +121,10 @@ graph clients.
 - The graph is a preview API, so each query has simpler fallbacks. When the graph lags behind new pages or their
   contributors, Baton uses Confluence search and page version history instead. Each fallback is shown as a note in the
   app rather than failing silently.
+
+### What is different
+
+![What makes Baton different: explainable risk, questions from the gaps, Teamwork Graph plus REST, runs as you](docs/images/09-tech-depth.jpg)
 
 ## Permissions
 
