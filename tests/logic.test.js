@@ -188,3 +188,18 @@ test('bots with ordinary atlassian accounts are not people', async () => {
   assert.equal(isPerson({ accountId: 'a', accountType: 'atlassian', displayName: 'Automation for Jira' }), false);
   assert.equal(isPerson({ accountId: 'r', accountType: 'atlassian', displayName: 'Robert Botha' }), true);
 });
+
+test('listUsers pages past bot-filled pages and always includes the signed-in user', async () => {
+  const { listUsers } = await import('../src/logic/sources.js');
+  const bots = Array.from({ length: 2 }, (_, i) => ({ accountId: `app${i}`, accountType: 'app', displayName: `App ${i}` }));
+  const pages = [bots, [{ accountId: 'z1', accountType: 'atlassian', displayName: 'Zoe' }]];
+  const calls = [];
+  const jira = async (path) => {
+    calls.push(path);
+    const start = Number(/startAt=(\d+)/.exec(path)[1]);
+    return { ok: true, json: async () => pages[start / 2] ?? [] };
+  };
+  const list = await listUsers(jira, { me: { accountId: 'me1', name: 'Pranjal Kar' }, pageSize: 2 });
+  assert.deepEqual(list.map((u) => u.name), ['Pranjal Kar', 'Zoe']);
+  assert.equal(calls.length, 2);
+});

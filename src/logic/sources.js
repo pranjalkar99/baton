@@ -17,11 +17,19 @@ async function jiraJson(jira, path, init) {
 }
 const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-export async function listUsers(jira) {
-  const users = await jiraJson(jira, '/rest/api/3/users/search?maxResults=100');
-  return users
-    .filter((u) => isPerson(u))
-    .map((u) => ({ accountId: u.accountId, name: u.displayName }));
+/**
+ * Everyone who could be leaving, sorted by name. Pages through users/search (app and bot accounts can fill the first
+ * page on a busy site) and always includes `me`, the signed-in user, so they can run the demo on themselves.
+ */
+export async function listUsers(jira, { me = null, pageSize = 100, maxPages = 10 } = {}) {
+  const found = new Map();
+  for (let page = 0; page < maxPages; page++) {
+    const users = await jiraJson(jira, `/rest/api/3/users/search?startAt=${page * pageSize}&maxResults=${pageSize}`);
+    for (const u of users ?? []) if (isPerson(u)) found.set(u.accountId, { accountId: u.accountId, name: u.displayName });
+    if (!users?.length || users.length < pageSize) break;
+  }
+  if (me?.accountId && !found.has(me.accountId)) found.set(me.accountId, { accountId: me.accountId, name: me.name });
+  return [...found.values()].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
 }
 
 const openJql = (id) => `assignee = "${assertId(id)}" AND statusCategory != Done`;
@@ -83,6 +91,7 @@ export async function fetchGraphWork(graph, accountId, { maxPages = 4, pauseMs =
   let lastErrors = [];
   for (const level of ['rich', 'basic', 'minimal']) {
     const nodes = [];
+    const seen = new Set();
     const errors = [];
     let after = null;
     let ok = true;
@@ -107,7 +116,8 @@ export async function fetchGraphWork(graph, accountId, { maxPages = 4, pauseMs =
         rawNodes++;
         if (!edge.node) { nullNodes++; continue; }
         const n = normalizeNode(edge.node);
-        if (n) nodes.push(n);
+        // The graph returns a node once per relationship (owner, contributor, viewer...): keep one.
+        if (n && !seen.has(`${n.kind}:${n.id}`)) { seen.add(`${n.kind}:${n.id}`); nodes.push(n); }
       }
       if (!conn.pageInfo?.hasNextPage) break;
       after = conn.pageInfo.endCursor;

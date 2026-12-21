@@ -31,11 +31,11 @@ function issueItem(issue, personId, now, origin, people) {
 }
 
 /**
- * deps: {jira, graph, confluence?}. confluence is only used when the graph returns no pages. people: Map accountId -> name (extended in place with names the graph reveals).
+ * deps: {jira, graph, confluence?}. confluence is used when the graph returns no pages, and for knownPages (pages the demo just created). people: Map accountId -> name (extended in place with names the graph reveals).
  * Returns {items, loads, successors, questions, stats, notes}. Never throws for graph problems:
  * a Jira-only inventory is still useful, and the notes say what was missing.
  */
-export async function scanPerson({ jira, graph, confluence }, person, { people, now = Date.now(), onProgress = () => {}, pauseMs = 300 } = {}) {
+export async function scanPerson({ jira, graph, confluence }, person, { people, now = Date.now(), onProgress = () => {}, pauseMs = 300, knownPages = [] } = {}) {
   const notes = [];
   const items = [];
   const stats = { jiraOpen: 0, jiraShown: 0, pagesSeen: 0, pagesChecked: 0, soleEditorPages: 0, goals: 0, graphLevel: 'none' };
@@ -72,6 +72,14 @@ export async function scanPerson({ jira, graph, confluence }, person, { people, 
       if (pages.length) { stats.pagesVia = 'confluence'; notes.push(`Pages come from Confluence search, because the Teamwork Graph returned none for ${person.name}.`); }
     } catch (e) {
       notes.push(`Confluence search unavailable: ${String(e.message ?? e).slice(0, 120)}`);
+    }
+  }
+  // Pages just created by the demo: search and the graph can take a minute to index them, so add any they missed.
+  const pageIds = new Set(pages.map((p) => String(p.id)));
+  for (const p of knownPages) {
+    if (p?.id && !pageIds.has(String(p.id))) {
+      pageIds.add(String(p.id));
+      pages.push({ kind: 'page', via: 'rest', id: String(p.id), title: p.title, url: p.url, lastUpdatedAt: p.lastUpdatedAt ?? new Date(now).toISOString(), space: p.space });
     }
   }
   pages = pages.sort((a, b) => Date.parse(b.lastUpdatedAt ?? 0) - Date.parse(a.lastUpdatedAt ?? 0));

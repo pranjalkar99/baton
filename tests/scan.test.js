@@ -182,3 +182,18 @@ test('graph operations are named <company>_<operation>, as the Teamwork Graph re
   assert.ok(names.every((n) => /^[A-Za-z]{3,}_[A-Za-z]{4,}$/.test(n)), names.join(','));
   assert.ok(g.seen[0].includes('... on AtlassianUser { accountId }'));
 });
+
+test('graph nodes returned once per relationship are shown once, and demo pages the index missed are added', async () => {
+  const { scanPerson } = await import('../src/logic/scan.js');
+  const page = { __typename: 'ConfluencePage', id: 'p1', title: 'Runbook', status: 'current', lastUpdatedAt: '2026-12-01T00:00:00Z', owner: { accountId: 'me1' } };
+  const graph = async (query) => (/contributors|baton_pageContributors/.test(query)
+    ? { data: null }
+    : { data: { atlassianUserWorkQuery: { edges: [{ node: page }, { node: page }, { node: page }], pageInfo: { hasNextPage: false } } } });
+  const jira = async () => ({ ok: true, status: 200, json: async () => ({ issues: [], count: 0 }) });
+  const confluence = async () => ({ ok: true, status: 200, json: async () => ({ results: [{ authorId: 'me1' }] }) });
+  const r = await scanPerson({ jira, graph, confluence }, { accountId: 'me1', name: 'Me' }, {
+    people: new Map(), pauseMs: 0, knownPages: [{ id: 'p1', title: 'Runbook' }, { id: 'p2', title: 'Rate limits' }],
+  });
+  const pages = r.items.filter((i) => i.source === 'confluence').map((i) => i.title).sort();
+  assert.deepEqual(pages, ['Rate limits', 'Runbook']);
+});

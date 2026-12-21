@@ -311,24 +311,28 @@ const App = () => {
   const [me, setMe] = useState(null);
 
   useEffect(() => {
-    listUsers(requestJira)
+    requestJira('/rest/api/3/myself').then((r) => (r.ok ? r.json() : null))
+      .then((u) => (u ? { accountId: u.accountId, name: u.displayName } : null))
+      .catch(() => null)
+      .then((self) => {
+        setMe(self);
+        return listUsers(requestJira, { me: self });
+      })
       .then((list) => { setUsers(list); setPeople(new Map(list.map((u) => [u.accountId, u.name]))); })
       .catch((e) => setError(e.message));
-    requestJira('/rest/api/3/myself').then((r) => (r.ok ? r.json() : null))
-      .then((u) => u && setMe({ accountId: u.accountId, name: u.displayName }))
-      .catch(() => {});
   }, []);
 
   const person = users?.find((u) => u.accountId === personId);
+  const userOptions = (users ?? []).map((u) => ({ label: u.name, value: u.accountId }));
   const nameOf = (id) => people.get(id) ?? 'Someone';
 
-  const start = async ({ waitMs = 0 } = {}) => {
+  const start = async ({ waitMs = 0, knownPages = [] } = {}) => {
     setPhase('scanning');
     setError(null);
     try {
       if (waitMs) { setProgress('Waiting for Jira to index the new issues…'); await sleep(waitMs); }
       const known = new Map(people);
-      const r = await scanPerson({ jira: requestJira, graph: requestTeamworkGraph, confluence: requestConfluence }, person, { people: known, onProgress: setProgress });
+      const r = await scanPerson({ jira: requestJira, graph: requestTeamworkGraph, confluence: requestConfluence }, person, { people: known, onProgress: setProgress, knownPages });
       setPeople(known);
       setResult(r);
       setPhase('done');
@@ -350,13 +354,13 @@ const App = () => {
           <Box>
             <Stack space="space.200">
               <Label labelFor="person">Who is leaving or going on leave?</Label>
-              <Select inputId="person" placeholder="Choose a person" options={users.map((u) => ({ label: u.name, value: u.accountId }))} onChange={(o) => setPersonId(o.value)} />
+              <Select inputId="person" placeholder="Choose a person" options={userOptions} value={userOptions.find((o) => o.value === personId) ?? null} onChange={(o) => setPersonId(o?.value ?? null)} />
               <Label labelFor="leave">Last day (optional)</Label>
               <DatePicker id="leave" placeholder="Pick their last day" onChange={setLeaveDate} />
               <Inline><Button appearance="primary" isDisabled={!person} onClick={() => { setDemo(null); start(); }}>Scan what they know</Button></Inline>
             </Stack>
           </Box>
-          <DemoLoader person={person} me={me} onSeeded={(r) => { setDemo(r); start({ waitMs: 2000 }); }} />
+          <DemoLoader person={person} me={me} onSeeded={(r) => { setDemo(r); start({ waitMs: 2000, knownPages: me?.accountId === person?.accountId ? r.pages ?? [] : [] }); }} />
         </Stack>
       ) : null}
 
