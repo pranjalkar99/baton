@@ -4,7 +4,8 @@ import { pickUrgent } from '../src/logic/urgent.js';
 import { confluencePageId, generateQuestions } from '../src/logic/questions.js';
 import { handoverNoteStorage, HANDOVER_MARKER } from '../src/logic/actions.js';
 import { addPageNote } from '../src/logic/confluence.js';
-import { scanPerson } from '../src/logic/scan.js';
+import { fillFromJiraSuccessors, scanPerson } from '../src/logic/scan.js';
+import { isPerson } from '../src/logic/risk.js';
 
 const it = (id, source, score) => ({ id, source, risk: { score, level: score >= 50 ? 'high' : score >= 30 ? 'medium' : 'low', reasons: [] } });
 
@@ -127,4 +128,34 @@ test('assignable lookup failing never breaks the scan', async () => {
   const r = await scanPerson({ jira: fakeJira({ assignableFails: true }), graph }, { accountId: P, name: 'Priya' }, { people: new Map([[P, 'Priya']]), now: NOW, pauseMs: 0 });
   assert.equal(r.items.length, 3);
   assert.deepEqual(r.successors['jira:PAY-1'], []);
+});
+
+test('integration accounts named after their tool are not people', () => {
+  for (const name of ['OneAtlassian Bitbucket', 'OneAtlassian Bitbucket0', 'GitHub', 'Jenkins integration', 'config-fy26-bot']) {
+    assert.equal(isPerson({ accountId: 'x', accountType: 'atlassian', displayName: name }), false, name);
+  }
+  for (const name of ['Ryan Lee', 'Max Taylor', 'Abbot Smith', 'Sam Slackman']) {
+    assert.equal(isPerson({ accountId: 'x', accountType: 'atlassian', displayName: name }), true, name);
+  }
+});
+
+test('pages and goals nobody else touched get the people suggested for most Jira work', () => {
+  const items = [
+    { id: 'jira:A-1', source: 'jira' }, { id: 'jira:A-2', source: 'jira' }, { id: 'jira:A-3', source: 'jira' },
+    { id: 'page:1', source: 'confluence' }, { id: 'goal:g', source: 'goal' }, { id: 'page:2', source: 'confluence' },
+  ];
+  const c = (accountId) => ({ accountId, score: 0, reasons: [] });
+  const successors = {
+    'jira:A-1': [c('ana'), c('ben')], 'jira:A-2': [c('ana'), c('cy')], 'jira:A-3': [c('ben'), c('ana')],
+    'page:2': [c('dee')],
+  };
+  fillFromJiraSuccessors(items, successors, { ana: 3 });
+  assert.deepEqual(successors['page:1'].map((x) => x.accountId), ['ana', 'ben']);
+  assert.deepEqual(successors['page:1'][0].reasons, ['suggested for 3 of their 3 Jira issues']);
+  assert.equal(successors['page:1'][0].load, 3);
+  assert.deepEqual(successors['goal:g'].map((x) => x.accountId), ['ana', 'ben']);
+  assert.deepEqual(successors['page:2'].map((x) => x.accountId), ['dee']); // real involvement wins
+  const none = { 'page:1': [] };
+  fillFromJiraSuccessors([{ id: 'page:1', source: 'confluence' }], none);
+  assert.deepEqual(none['page:1'], []);
 });

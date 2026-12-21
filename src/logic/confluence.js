@@ -78,9 +78,52 @@ export const DEMO_PAGES = [
 <li>Send the CSV to finance with the summary tab filled in.</li></ol>
 <p>The script lives on my machine for now. Moving it to the repo is on the backlog.</p>`,
   },
+  {
+    title: 'On-call handbook: payments',
+    body: `<p>What the payments on-call person actually does. ${DAY_NOTE}</p>
+<h2>First 15 minutes</h2><ol><li>Acknowledge the page and post in the incident channel.</li><li>Check the retry queue depth and the provider status page.</li>
+<li>If card authorisations drop below 90%, call the provider's emergency line (number in the vendor contacts page).</li></ol>
+<h2>Known false alarms</h2><ul><li>The nightly settlement job spikes latency at 02:10 UTC. Ignore unless it lasts over 20 minutes.</li>
+<li>The fraud score service times out during its weekly deploy on Tuesdays.</li></ul>`,
+  },
+  {
+    title: 'Release checklist: checkout service',
+    body: `<p>Steps I follow for every checkout release. Not automated yet. ${DAY_NOTE}</p>
+<ol><li>Freeze merges to main and tag the release candidate.</li><li>Run the full card test matrix in staging (Visa, Mastercard, Amex, 3DS on and off).</li>
+<li>Flip the feature flag for 5% of EU traffic first, watch errors for 30 minutes.</li><li>Ramp to 100% only after the finance dashboard shows no settlement gaps.</li></ol>
+<p>Rollback: revert the flag first, the deploy second. Reverting the deploy alone leaves orphaned payment intents.</p>`,
+  },
+  {
+    title: 'Key account notes: Northwind Retail',
+    body: `<p>Context on our largest merchant that is not in the CRM. ${DAY_NOTE}</p>
+<ul><li>They batch refunds on Fridays, which can trip the refund rate limit. We whitelisted them informally.</li>
+<li>Their finance lead prefers a call over email for anything about settlement delays.</li>
+<li>Contract renewal is in April. They asked for a dedicated sandbox; nothing is promised in writing.</li></ul>`,
+  },
+  {
+    title: 'Incident review: duplicate charges in October',
+    body: `<p>Summary of the duplicate-charge incident and what is still open. ${DAY_NOTE}</p>
+<h2>What happened</h2><p>A retry after a gateway timeout created a second payment intent for 312 orders over 40 minutes.</p>
+<h2>Open action items</h2><table><tbody><tr><th>Action</th><th>Status</th></tr>
+<tr><td>Idempotency keys on every retry</td><td>In progress</td></tr><tr><td>Alert on duplicate intents per order</td><td>Not started</td></tr>
+<tr><td>Refund the last 9 affected customers</td><td>Waiting on finance</td></tr></tbody></table>`,
+  },
 ];
 
-/** Creates the example pages in a space. A title that already exists gets a numbered suffix rather than failing. */
+/** The current page with exactly this title in the space, or null. */
+async function findPage(confluence, spaceId, title) {
+  try {
+    const r = await cjson(confluence, `/wiki/api/v2/spaces/${encodeURIComponent(spaceId)}/pages?title=${encodeURIComponent(title)}&status=current&limit=1`);
+    const p = r?.results?.[0];
+    if (!p?.id) return null;
+    const base = r?._links?.base;
+    return { id: String(p.id), title: p.title ?? title, url: base && p._links?.webui ? `${base}${p._links.webui}` : undefined };
+  } catch {
+    return null;
+  }
+}
+
+/** Creates the example pages in a space. A page that already exists (an earlier demo run) is reused; if it cannot be found, a numbered suffix is used. */
 export async function seedDemoPages(confluence, { spaceId, onProgress = () => {} }) {
   const created = [];
   const warnings = [];
@@ -95,7 +138,13 @@ export async function seedDemoPages(confluence, { spaceId, onProgress = () => {}
         created.push({ id: r.id, title, url: r._links?.base && r._links?.webui ? `${r._links.base}${r._links.webui}` : undefined });
         break;
       } catch (e) {
-        if (e.status === 400 && /title|exist/i.test(e.message) && attempt < 2) { title = `${page.title} (${attempt + 2})`; continue; }
+        if (e.status === 400 && /title|exist/i.test(e.message) && attempt < 2) {
+          // Loaded before: reuse the existing page instead of piling up "(2)" copies on every demo run.
+          const existing = await findPage(confluence, spaceId, title);
+          if (existing) { created.push({ ...existing, reused: true }); break; }
+          title = `${page.title} (${attempt + 2})`;
+          continue;
+        }
         if (!created.length && i === 0) throw e;
         warnings.push(`"${page.title}": ${e.message}`);
         break;

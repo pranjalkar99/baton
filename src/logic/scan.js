@@ -10,6 +10,28 @@ const MAX_PAGES_CHECKED = 30; // contributor lookups are one call per page
 const ASSIGNABLE_LOOKUPS = 5; // workload lookups per project for the fallback successors
 
 /**
+ * Pages and goals only the leaver touched have nobody to suggest from involvement. Suggest the people already proposed
+ * for most of their Jira work, so the takeover stays with a few people instead of being scattered.
+ */
+export function fillFromJiraSuccessors(items, successors, loads = {}, limit = 2) {
+  const tally = new Map();
+  for (const item of items) {
+    if (item.source !== 'jira') continue;
+    for (const c of successors[item.id] ?? []) tally.set(c.accountId, (tally.get(c.accountId) ?? 0) + 1);
+  }
+  if (!tally.size) return;
+  const jiraCount = items.filter((i) => i.source === 'jira').length;
+  const top = [...tally].sort((a, b) => b[1] - a[1] || (loads[a[0]] ?? Infinity) - (loads[b[0]] ?? Infinity) || a[0].localeCompare(b[0])).slice(0, limit);
+  for (const item of items) {
+    if (item.source === 'jira' || successors[item.id]?.length) continue;
+    successors[item.id] = top.map(([accountId, n]) => ({
+      accountId, score: 0, load: loads[accountId],
+      reasons: [`suggested for ${n} of their ${jiraCount} Jira ${jiraCount === 1 ? 'issue' : 'issues'}`],
+    }));
+  }
+}
+
+/**
  * Jira items nobody else touched get no successor from involvement. Fall back to people who can be assigned work in
  * that project, least loaded first. One assignable-users call per project key; loads are cached in `loads`.
  * Best effort: any failure leaves the item without candidates rather than breaking the scan.
@@ -165,6 +187,7 @@ export async function scanPerson({ jira, graph, confluence }, person, { people, 
   }
   const successors = rankSuccessors(items, { personId: person.accountId, loads, eligible: (id) => people.has(id) });
   await assignableSuccessors(jira, items, successors, { personId: person.accountId, loads, people });
+  fillFromJiraSuccessors(items, successors, loads);
   const questions = generateQuestions(items);
   return { items, loads, successors, questions, stats, notes };
 }

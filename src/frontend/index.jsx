@@ -277,7 +277,7 @@ function DemoLoader({ person, me, onSeeded }) {
   return (
     <Stack space="space.100">
       <Heading as="h3">Trying Baton on a quiet site?</Heading>
-      <Text>{`Load demo scenario creates ${person ? `6 issues assigned to ${person.name}` : '6 issues for the person you choose'} (blocked, overdue, due soon and quiet work, labelled ${DEMO_LABEL}) and ${DEMO_PAGES.length} example Confluence pages written by you: a runbook, agreed rate limits, vendor contacts and a finance export.`}</Text>
+      <Text>{`Load demo scenario creates ${person ? `6 issues assigned to ${person.name}` : '6 issues for the person you choose'} (blocked, overdue, due soon and quiet work, labelled ${DEMO_LABEL}) and ${DEMO_PAGES.length} example Confluence pages written by you: runbooks, agreed rate limits, vendor and key-account notes, a release checklist and an open incident review.`}</Text>
       {me ? <Text>{`For the full story, choose yourself (${me.name}) as the person leaving: the example pages then count as knowledge only you hold.`}</Text> : null}
       {projects && !projects.length ? <Text>You cannot create issues in any project, so the demo scenario is not available.</Text> : null}
       {projects?.length ? (

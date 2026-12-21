@@ -10,7 +10,8 @@ export const levelOf = (score) => (score >= 50 ? 'high' : score >= 30 ? 'medium'
 
 /** Humans only: apps and bots (accountType other than 'atlassian') and deactivated accounts are not colleagues. */
 // Some demo-site bots are plain 'atlassian' accounts, so the name is checked too.
-const BOT_NAME = /(^|[\s_-])bot($|[\s_-])|automation for jira/i;
+// Integration accounts (OneAtlassian Bitbucket0, GitHub for Jira…) are named after the tool they connect.
+const BOT_NAME = /(^|[\s_-])bot($|[\s_-])|automation for jira|^(oneatlassian\s+)?(bitbucket|github|gitlab|jenkins|slack|opsgenie|statuspage)\d*(\s|$)|integration|service account/i;
 export const isPerson = (u) => Boolean(u?.accountId) && (!u.accountType || u.accountType === 'atlassian') && u.active !== false
   && !BOT_NAME.test(u.displayName ?? u.name ?? '');
 
